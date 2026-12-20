@@ -1,0 +1,75 @@
+# image-server configuration. Settings for one machine belong in config.local.toml next to this
+# file (never committed); either file may pull in another one with  include = "~/private/file.toml".
+# After a change:  imagectl restart   (after adding a model:  imagectl upgrade)
+
+[server]
+host = "127.0.0.1"
+port = 8120
+tokens_file = "~/.config/image-server/tokens.json"
+log_dir = "~/Library/Logs/image-server"
+
+[images]
+default = "z-image"
+edit_default = "klein"       # for edits, as z-image only makes new images
+# Every image is saved here and never deleted by the server. A client can have a folder of its own:
+#   [images.consumers.my-agent]            # the name of its token
+#   output_dir = "~/Documents/Agent/Images"
+#   client_dir = "/data/Images"            # what it calls that folder, if it runs in a container
+#   image_dirs = ["~/Pictures/Holidays"]   # more folders it may edit images from
+output_dir = "~/Pictures/image-gen"
+# Memory. A model starts only if its memory_gb plus min_free_gb are free, and is ended if less than
+# stop_below_gb is left while it works. Between images only about 1 GB stays in use, and nothing
+# after idle_unload_s without a request.
+min_free_gb = 3
+stop_below_gb = 1.5
+idle_unload_s = 300
+# Write the prompt into the PNG's metadata too (anyone you send the file to could read it).
+save_prompt = false
+
+# memory_gb is the most the whole process was measured to use. Agents choose by the
+# notes. To leave one out on this machine, set  enabled = false  under its name in config.local.toml.
+[models.z-image]
+repo = "mflux-community/z-image-turbo-mflux-q8"
+family = "z-image-turbo"
+memory_gb = 10
+notes = "Best photographs, and short words in a picture. About 30 s. Cannot edit. (Z-Image Turbo, Apache-2.0)"
+
+# The same model in 6 bits, for when memory is short. Another 8.4 GB of disk, so off unless asked for:
+# [models.z-image-small] enabled = true  in config.local.toml, then  imagectl upgrade
+[models.z-image-small]
+enabled = false
+repo = "mflux-community/z-image-turbo-mflux-q6"
+family = "z-image-turbo"
+memory_gb = 8.5
+notes = "Like z-image with less memory, for when z-image does not fit. Photographs as good, words worse. About 30 s. Cannot edit. (Z-Image Turbo, Apache-2.0)"
+
+[models.klein]
+repo = "mflux-community/flux2-klein-4b-mflux-q8"
+family = "flux2-klein-4b"
+memory_gb = 8.5
+notes = "Fastest, about 10 s; for drafts and variants. Weak at words. Makes and edits images. (FLUX.2 klein 4B, Apache-2.0)"
+
+[models.ernie]
+repo = "mflux-community/ernie-image-turbo-mflux-q6"
+family = "ernie-image-turbo"
+memory_gb = 11.5
+notes = "For infographics, diagrams, posters: spells longer text right. About 50 s. Cannot edit. (ERNIE Image Turbo, Apache-2.0)"
+
+# Enlarges pictures (imagectl upscale, and the tool upscale_image). Another 7.3 GB of disk, so off
+# unless asked for, like z-image-small. No size limit: memory_gb is for results up to 2048x2048, and
+# the server adds 0.6 GB for each megapixel beyond that.
+[models.upscaler]
+enabled = false
+repo = "numz/SeedVR2_comfyUI"
+family = "seedvr2-3b"
+memory_gb = 9
+notes = "Enlarges an image and sharpens it, without changing what it shows. Not for drawing or editing. (SeedVR2 3B, Apache-2.0)"
+
+# Names other programs use for "an image model". Edits sent under one go to edit_default.
+[aliases]
+auto = "z-image"
+"gpt-image-1" = "z-image"
+"gpt-image-1-mini" = "z-image"
+"gpt-image-1.5" = "z-image"
+"gpt-image-2" = "z-image"
+"dall-e-3" = "z-image"

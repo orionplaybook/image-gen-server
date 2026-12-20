@@ -1,0 +1,6 @@
+#!/bin/sh
+# imagectl: control and use image-server. `./imagectl --help` lists the commands.
+# Put it on your PATH with:  ln -s "$PWD/imagectl" ~/.local/bin/imagectl
+DIR="$(cd "$(dirname "$(readlink -f "$0" 2>/dev/null || echo "$0")")" && pwd)"
+[ -x "$DIR/.venv/bin/python" ] || { echo "imagectl: environment missing; run $DIR/scripts/install.sh first" >&2; exit 1; }
+exec "$DIR/.venv/bin/python" -m imageserver.cli "$@"

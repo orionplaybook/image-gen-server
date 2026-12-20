@@ -1,0 +1,36 @@
+# Lock files are machine state: scripts/install.sh creates them on each machine, never committed
+uv.lock
+models.lock.json
+runtime.lock
+# Local environment (re-created by scripts/install.sh)
+.venv/
+.tools/
+.python/
+.uv-cache/
+__pycache__/
+*.pyc
+.pytest_cache/
+# Machine settings
+config.local.toml
+results-*.log
+# Never commit tokens or secrets
+tokens.json
+*.env
+.env
+*.swp
+*.swo
+*~
+.DS_Store
+# Third-party code and models are downloaded at install time, never committed
+*.whl
+*.so
+*.dylib
+*.safetensors
+*.gguf
+*.npz
+*.pt
+*.pth
+*.onnx
+*.token
+*.pem
+*.key
