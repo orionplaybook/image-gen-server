@@ -111,11 +111,18 @@ class Runtime:
     def loaded(self) -> list[str]:
         return [self._worker.model.name] if self._worker and self._worker.alive else []
 
+    def worker_pid(self) -> int | None:
+        """The process id of the worker that holds the model, while it runs."""
+        return self._worker.proc.pid if self._worker and self._worker.alive else None
+
     def queued(self) -> int:
         return self._count
 
-    async def unload(self) -> bool:
+    async def unload(self, name: str | None = None) -> bool:
+        """End the worker, after the image it makes; with a name, only when it holds that model."""
         async with self._turn:
+            if name and name not in self.loaded():
+                return False
             return await self._end_worker("asked to")
 
     async def _end_worker(self, why: str) -> bool:

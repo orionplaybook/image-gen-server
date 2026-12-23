@@ -1,0 +1,41 @@
+{
+  "contract": 1,
+  "id": "image",
+  "name": "Images",
+  "summary": "Make, edit and enlarge images on this Mac, with local models.",
+  "kind": "server",
+  "repository": "https://github.com/orionplaybook/image-gen-server",
+  "ctl": "imagectl",
+  "install": {
+    "script": "scripts/install.sh",
+    "installed_when": ".venv/bin/python"
+  },
+  "features": ["status", "config", "tokens", "models", "models.discover", "models.add", "models.remove", "models.unload", "models.default", "models.rename",
+               "service", "selftest", "update", "update.back", "autoupdate", "logs", "gallery"],
+  "mcp": {
+    "path": "/mcp",
+    "help": {
+      "create_image.prompt": "In full sentences. Any language; English works best.",
+      "create_image.size": "Larger is slower. Other: a ratio such as 3:2, or pixels such as 1536x864.",
+      "edit_image.images": "Up to four.",
+      "edit_image.size": "auto: as the first image. Other: a ratio such as 3:2, or pixels such as 1536x864.",
+      "*.count": "Variants to make, up to 4.",
+      "*.seed": "The same seed and prompt give the same image.",
+      "upscale_image.image": "",
+      "upscale_image.scale": "Times the width and height. Larger is slower and needs more memory.",
+      "*.model": "",
+      "*.preview": "Send a small preview with the result.",
+      "*.wait_s": "Up to 90. A longer job goes on, and its result still appears here."
+    },
+    "choices": {
+      "create_image.size": ["square", "landscape", "portrait", "wide", "tall", "16:9", "9:16", "4:3", "3:4", "4:5", "21:9"],
+      "edit_image.size": ["auto", "square", "landscape", "portrait", "wide", "tall", "16:9", "9:16", "4:3", "3:4", "4:5", "21:9"]
+    }
+  },
+  "requires": { "macos": "14.0", "arch": "arm64" },
+  "memory_gb": { "typical": 10, "max": 12 },
+  "actions": [
+    { "id": "unload", "title": "Unload model", "args": ["unload"], "advanced": true,
+      "description": "Free the memory the image model takes; the next image loads it again." }
+  ]
+}

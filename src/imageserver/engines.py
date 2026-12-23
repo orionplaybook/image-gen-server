@@ -30,6 +30,40 @@ FAMILIES: dict[str, Family] = {
 }
 
 
+# The family of a repo on Hugging Face, by the model it was made from (its `base_model`), and what to call it.
+BASE_MODELS = {
+    "black-forest-labs/flux.2-klein-4b": ("flux2-klein-4b", "FLUX.2 klein 4B"),
+    "tongyi-mai/z-image-turbo": ("z-image-turbo", "Z-Image Turbo"),
+    "baidu/ernie-image-turbo": ("ernie-image-turbo", "ERNIE Image Turbo"),
+    "black-forest-labs/flux-3-image-klein": ("flux3-image-klein", "FLUX.3 Image klein"),
+}
+
+
+def family_of(repo: str, tags: list[str]) -> tuple[str, str] | None:
+    """(family, name) of a repo this server can run, or None. A ControlNet names the same base model
+    but needs other code."""
+    if "controlnet" in repo.lower():
+        return None
+    bases = [t.split(":")[-1].lower() for t in tags if t.startswith("base_model:")]
+    return next((BASE_MODELS[b] for b in bases if b in BASE_MODELS), None)
+
+
+def why_not(repo: str, tags: list[str]) -> str:
+    """Why this server cannot run a repo that family_of does not know, in one line."""
+    if "controlnet" in repo.lower():
+        return "a ControlNet: it needs a guide picture, which this server cannot give it"
+    base = next((t.split(":")[-1] for t in tags if t.startswith("base_model:")), None)
+    if base is None:
+        return "its page does not say which model it is made from, so this server cannot tell how to run it"
+    name = base.split("/")[-1]
+    try:  # light: names and settings only, no model code
+        from mflux.models.common.config.model_config import AVAILABLE_MODELS
+        known = any(m.model_name.lower() == base.lower() for m in AVAILABLE_MODELS.values())
+    except Exception:  # noqa: BLE001 - only the wording depends on it
+        known = False
+    return f"mflux can run {name}, but this server does not support it yet" if known else f"this server does not support {name}"
+
+
 class _Progress:
     def __init__(self, report: Callable[[int, int], None]):
         self.report = report

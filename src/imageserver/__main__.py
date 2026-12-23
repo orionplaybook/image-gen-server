@@ -58,8 +58,9 @@ def main(argv: list[str] | None = None) -> None:
             print(f"warning: {w}", file=sys.stderr)
         return
     if args.prefetch:
-        from . import modellock
-        modellock.sync(cfg, cooldown_days=args.cooldown_days)  # fetch the pinned commits (pins new repos)
+        os.environ.setdefault("HF_HUB_VERBOSITY", "error")  # no advice about a token: public models need none
+        from . import modellock, modelset
+        modellock.sync(cfg, cooldown_days=args.cooldown_days, progress=modelset.progress)  # fetch the pinned commits (pins new repos)
         return
     if args.host:
         cfg.server.host = args.host

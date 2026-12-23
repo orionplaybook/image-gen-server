@@ -72,6 +72,21 @@ Any other [mflux](https://huggingface.co/mflux-community) version of these model
 a `[models.NAME]` table with `repo`, `family` (`z-image-turbo`, `flux2-klein-4b`, `ernie-image-turbo`
 or `flux3-image-klein`) and `memory_gb`, the most it uses. Agents choose by the `notes`.
 
+`imagectl` can also do it for you:
+
+```bash
+./imagectl models discover                  # what this server can run, with sizes and licences
+./imagectl models discover --search ming    # by name, also what it cannot run yet
+./imagectl models add NAME REPO             # download and pin it, then write it to config.local.toml
+./imagectl models remove NAME               # take it out and delete its files; asks first
+./imagectl models unload NAME               # give its memory back now; the next request loads it
+./imagectl models default NAME              # use it when no model is named; --for edit: for edits only
+./imagectl models rename NAME NEW           # another name for a model you added
+./imagectl models clean                     # delete the downloads no model uses; asks first
+```
+
+A default model is never removed: choose another default first. Restart to use a change.
+
 ## Install
 
 Needs an Apple Silicon Mac, about 4 GB of disk plus the models above, and the free memory listed there
@@ -137,8 +152,9 @@ client = openai.OpenAI(base_url="http://127.0.0.1:8120/v1", api_key=token)
 client.images.generate(model="gpt-image-1", prompt="a red fox", size="1024x1024")
 ```
 
-`size` is `WIDTHxHEIGHT` (256 to 2048 per side, 2.36 megapixels in all), `auto`, or `square`,
-`landscape`, `portrait`, `wide`, `tall`. `n` goes up to 4. Extra field: `seed`. Not supported:
+`size` is `WIDTHxHEIGHT` (256 to 2048 per side, 2.36 megapixels in all), an aspect ratio
+from `1:4` to `4:1` such as `16:9` (1280x720) or `9:16`, `auto`, or `square`, `landscape`, `portrait`,
+`wide`, `tall`. `n` goes up to 4. Extra field: `seed`. Not supported:
 `mask`, `stream`. Enlarging has its own route, `/v1/images/upscales`, with a form of `image` and,
 optionally, `scale`. The reply also has `file` (where it was saved) and `seed`.
 
@@ -167,7 +183,8 @@ which models would fit. Requests are handled one at a time.
 
 ## Configuration
 
-`config.toml` holds the defaults. Put this Mac's settings in `config.local.toml` (never committed),
+`config.toml` holds the defaults. Put this Mac's settings in `config.local.toml` (never committed;
+`cp config.example.toml config.local.toml` gives you a starting point),
 which may pull in another file with `include = "..."`. Check with `imagectl config`, apply with
 `imagectl restart`.
 
@@ -177,11 +194,39 @@ which may pull in another file with `include = "..."`. Check with `imagectl conf
 ./imagectl update --check
 ```
 
-`imagectl update` moves uv, Python (patch releases of 3.14), packages and models to their newest
+`imagectl update` moves uv, Python (patch releases of 3.15), packages and models to their newest
 releases at least seven days old, runs the tests, restarts, makes a test image with each model, and restores
 the previous versions if anything fails.
 `imagectl autoupdate enable` does that weekly. If memory is short at that moment, the test image is
 skipped and the update is kept; run `imagectl selftest` later.
+
+After an update the version before it stays complete in `.previous/`, and everything older is deleted.
+`imagectl update --back` returns to it and turns automatic updates off, because the next one would install
+the same versions again; a second time returns to the newer version. `imagectl update --cleanup` only
+deletes old downloads.
+
+A new minor version of Python, and package releases beyond the limits in `pyproject.toml`, are not
+installed by an update: `imagectl update --check` names those that are out.
+
+## Orion Playbook Toolkit app
+
+This tool follows version 1 of the
+[Orion Playbook tool contract](https://github.com/orionplaybook/orion-toolkit/blob/main/docs/TOOL-CONTRACT.md),
+so the Orion Playbook Toolkit app can set it up, operate it and use it. `orion-tool.json` describes it
+(id `image`); the app installs it with `scripts/install.sh` and then drives `imagectl`:
+
+- `version`, `status`, `config`, `models list`, `models discover`, `models add`, `tokens list`,
+  `tokens add NAME`, `update --check` and `autoupdate status` take `--json`
+  and print one JSON object (a failure is `{"error": {"code", "message"}}`, exit 1). `status`,
+  `config`, `models list` and `tokens list` exit 0 when the service is stopped; `imagectl check` is
+  the command whose exit code says whether it is healthy.
+- `start`, `stop`, `restart`, `selftest`, `models remove`, `models unload`, `models default`, `models rename`, `models clean`, `update`,
+  `autoupdate enable|disable` and `logs`.
+- MCP at `/mcp`, the app's advanced mode, with the token from `tokens add orion-toolkit --json`.
+
+`config --json` says where images are saved (`saves_to`: the folder for every client, and those of
+the clients with their own), and never shows a secret: tokens are stored hashed in their own file, and for the TLS key
+only whether one is set.
 
 ## Security and privacy
 

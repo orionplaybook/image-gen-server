@@ -1,9 +1,9 @@
 [project]
 name = "image-gen-server"
-version = "0.1.0"
+version = "1.0.0"
 description = "Local image generation and editing server for Apple Silicon (MLX): OpenAI-compatible API, MCP tools and a command line"
 readme = "README.md"
-requires-python = "==3.14.*"  # patch releases: `imagectl update`; a new minor version: by hand, tested
+requires-python = "==3.15.*"  # patch releases: `imagectl update`; a new minor version: by hand, tested
 license = "MIT"
 # Exact versions of every package (direct and indirect) are pinned in uv.lock; these are floors
 # and major-version ceilings. Change them with `imagectl update` (tested, rolled back on failure).
@@ -42,3 +42,5 @@ python-preference = "only-managed"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+tmp_path_retention_count = 1
+tmp_path_retention_policy = "failed"

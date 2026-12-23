@@ -1,6 +1,6 @@
 #!/bin/bash
-# Remove the launchd agent.
-#   scripts/uninstall.sh                 stop and remove the agent; keep tokens, logs, models, venv
+# Remove the launchd agents (service and weekly update).
+#   scripts/uninstall.sh                 stop and remove the agents; keep tokens, logs, models, venv
 #   scripts/uninstall.sh --purge         also delete the venv/uv/Python in this folder, the logs,
 #                                        the token file and the configured models from the HF cache
 set -euo pipefail
@@ -8,6 +8,13 @@ source "$(dirname "$0")/common.sh"
 
 stop_agent && say "stopped $LABEL" || true
 rm -f "$PLIST" && say "removed $PLIST"
+# The weekly update has one name for every copy of this server: only the one that runs this copy goes.
+UPDATE_LABEL="local.image-server.update"
+UPDATE_PLIST="$HOME/Library/LaunchAgents/$UPDATE_LABEL.plist"
+if grep -qF "<string>$PROJECT/imagectl</string>" "$UPDATE_PLIST" 2>/dev/null; then
+  launchctl bootout "gui/$(id -u)/$UPDATE_LABEL" 2>/dev/null || true
+  rm -f "$UPDATE_PLIST" && say "removed the weekly update"
+fi
 
 if [ "${1:-}" = "--purge" ]; then
   if [ -x "$PROJECT/.venv/bin/python" ]; then
@@ -33,6 +40,6 @@ if tokens.exists():
     print(f"deleted {tokens}")
 PY
   fi
-  rm -rf "$PROJECT/.venv" "$PROJECT/.tools" "$PROJECT/.python" "$PROJECT/.uv-cache" "$LOG_DIR"
+  rm -rf "$PROJECT/.venv" "$PROJECT/.tools" "$PROJECT/.python" "$PROJECT/.uv-cache" "$PROJECT/.previous" "$PROJECT/.previous.new" "$LOG_DIR"
   say "purged environment and logs"
 fi

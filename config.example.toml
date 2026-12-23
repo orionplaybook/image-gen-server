@@ -1,0 +1,28 @@
+# Settings for this machine only. Copy this file, then remove the "#" in front of what you want to change:
+#
+#   cp config.example.toml config.local.toml
+#
+# Everything else keeps its value from config.toml, which explains every setting. config.local.toml is
+# never committed. Remove the "#" in front of a setting's [section] too, and keep each section once.
+# Then:  ./imagectl restart   (after turning a model on or off:  ./imagectl upgrade)
+
+#[images]
+#output_dir = "~/Pictures/image-gen"
+#idle_unload_s = 300
+#min_free_gb = 3
+
+# A folder of its own for one client. "my-agent" is the name of its token.
+#[images.consumers.my-agent]
+#output_dir = "~/Documents/my-agent/Images"
+#image_dirs = ["~/Pictures/Holidays"]
+
+# Two models that are off unless asked for: z-image with less memory (8.4 GB of disk), and one that
+# enlarges pictures (7.3 GB of disk).
+#[models.z-image-small]
+#enabled = true
+#[models.upscaler]
+#enabled = true
+
+# One you do not want (it saves 9.5 GB of disk).
+#[models.ernie]
+#enabled = false

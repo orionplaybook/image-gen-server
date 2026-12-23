@@ -1,5 +1,6 @@
 # image-server configuration. Settings for one machine belong in config.local.toml next to this
 # file (never committed); either file may pull in another one with  include = "~/private/file.toml".
+# To start one:  cp config.example.toml config.local.toml
 # After a change:  imagectl restart   (after adding a model:  imagectl upgrade)
 
 [server]

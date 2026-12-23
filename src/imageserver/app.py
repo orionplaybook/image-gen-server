@@ -6,6 +6,7 @@ import asyncio
 import base64
 import json
 import logging
+import os
 import re
 import time
 from contextlib import asynccontextmanager
@@ -218,9 +219,10 @@ def create_app(cfg: Config, runtime: Runtime | None = None, tokens: TokenStore |
     @app.get("/health")
     async def health():
         # "models" is what is in memory right now, usually nothing; "version" changes only when an
-        # update is applied, so a nightly check can compare it.
+        # update is applied, so a nightly check can compare it. "pid" and "worker_pid" let
+        # `imagectl status` name the processes (the worker's is null when no model is in memory).
         return {"status": "ok", "models": runtime.loaded(), "queued": runtime.queued(), "version": version,
-                "versions": versions}
+                "versions": versions, "pid": os.getpid(), "worker_pid": runtime.worker_pid()}
 
     @app.get("/v1/models")
     async def list_models():
@@ -285,9 +287,12 @@ def create_app(cfg: Config, runtime: Runtime | None = None, tokens: TokenStore |
         return fields, sources
 
     @app.post("/v1/unload")
-    async def unload():
-        """Give the model's memory back now (it waits for a running image)."""
-        return {"unloaded": await runtime.unload()}
+    async def unload(model: str | None = None):
+        """Give the model's memory back now. It waits for a running image; with ?model=NAME it takes
+        only that model out, and is refused while an image is being made."""
+        if model and runtime.queued():
+            raise HTTPException(409, "An image is being made now. Unload the model when it is done.")
+        return {"unloaded": await runtime.unload(model)}
 
     @app.put("/v1/uploads/{uid}")
     async def upload(uid: str, request: Request):

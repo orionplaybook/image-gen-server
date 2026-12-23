@@ -27,7 +27,7 @@ report() {  # title, findings on stdin
 }
 files() { printf '%s\n' "$FILES" | grep -v '^$'; }
 
-files | grep -E '(^|/)(\.venv|venv|\.tools|\.python|\.uv-cache|site-packages|node_modules|__pycache__|[^/]+\.dist-info|[^/]+\.egg-info)(/|$)' \
+files | grep -E '(^|/)(\.venv|venv|\.tools|\.python|\.uv-cache|\.previous(\.new)?|site-packages|node_modules|__pycache__|[^/]+\.dist-info|[^/]+\.egg-info)(/|$)' \
   | report "no virtualenvs or installed third-party packages"
 files | grep -E '\.(whl|so|dylib|dll|a|o|tar\.gz|tgz|zip|jar)$' | report "no wheels, archives or compiled libraries"
 files | grep -E '\.(safetensors|gguf|ggml|bin|pt|pth|ckpt|onnx|npz|npy|mlmodel|mlpackage|h5|tflite)$' \
@@ -39,6 +39,7 @@ done | report "no file larger than 5 MB"
 files | grep -E -i '(^|/)(tokens\.json|[^/]*\.token|\.env|[^/]*\.env|[^/]*secret[^/]*|[^/]*\.pem|[^/]*\.key|id_rsa[^/]*|\.netrc)$' \
   | report "no token stores, env files or keys"
 files | grep -E '(^|/)(uv\.lock|models\.lock\.json|runtime\.lock)$' | report "no machine-local lock files (uv.lock, models.lock.json, runtime.lock)"
+files | grep -E '(^|/)config\.local\.toml$' | report "no settings of one machine (config.local.toml)"
 # Built from pieces so that this file does not match its own patterns.
 SECRETS="(is-[A-Za-z0-9_-]{40,}|hf_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{20,}|xox[abp]-[A-Za-z0-9-]{10,}|gh""p_[A-Za-z0-9]{20,}"
 SECRETS="$SECRETS|github""_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIV""ATE KEY|\"sha256\": *\"[0-9a-f]{64}\")"
@@ -46,5 +47,6 @@ files | while IFS= read -r f; do
   [ -f "$f" ] && grep -I -n -E "$SECRETS" "$f" 2>/dev/null | sed "s#^#$f:#"
 done | report "no tokens, API keys, private keys or token hashes in file contents"
 
+[ -n "$FILES" ] || { echo "no files found to check" >&2; exit 1; }
 if [ -e "$FAILED" ]; then echo "repository check FAILED"; exit 1; fi
 echo "repository check passed: $(files | wc -l | tr -d ' ') files"

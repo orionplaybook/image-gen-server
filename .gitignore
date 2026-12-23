@@ -7,6 +7,8 @@ runtime.lock
 .tools/
 .python/
 .uv-cache/
+.previous/
+.previous.new/
 __pycache__/
 *.pyc
 .pytest_cache/
@@ -20,7 +22,6 @@ tokens.json
 *.swp
 *.swo
 *~
-.DS_Store
 # Third-party code and models are downloaded at install time, never committed
 *.whl
 *.so
@@ -34,3 +35,25 @@ tokens.json
 *.token
 *.pem
 *.key
+.update.lock
+# Operating system files
+# macOS
+.DS_Store
+._*
+.AppleDouble
+.LSOverride
+Icon[]
+.Spotlight-V100
+.Trashes
+.fseventsd
+.TemporaryItems
+.DocumentRevisions-V100
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+# Linux
+.directory
+.Trash-*
+.nfs*

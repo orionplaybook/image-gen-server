@@ -13,6 +13,8 @@ the cache's "main" ref of every repo points at the pinned commit, so a load by n
 
 from __future__ import annotations
 
+import contextlib
+import dataclasses
 import datetime as dt
 import json
 from pathlib import Path
@@ -39,11 +41,13 @@ def files(repo: str) -> list[str] | None:
     return _FILES.get(repo)
 
 
-def load(path: Path = LOCK_PATH) -> dict[str, dict]:
+def load(path: Path | None = None) -> dict[str, dict]:
+    path = path or LOCK_PATH  # looked up now, not when this file is read: tests point it elsewhere
     return json.loads(path.read_text()).get("repos", {}) if path.exists() else {}
 
 
-def save(repos: dict[str, dict], path: Path = LOCK_PATH) -> None:
+def save(repos: dict[str, dict], path: Path | None = None) -> None:
+    path = path or LOCK_PATH
     path.write_text(json.dumps({"note": "Pinned model commits; change with `imagectl update`.",
                                 "repos": dict(sorted(repos.items()))}, indent=1) + "\n")
 
@@ -86,9 +90,11 @@ def _point_main_at(repo: str, sha: str) -> None:
     (refs / "main").write_text(sha)
 
 
-def sync(cfg: Config, update: bool = False, cooldown_days: float = 7, quiet: bool = False) -> list[dict]:
+def sync(cfg: Config, update: bool = False, cooldown_days: float = 7, quiet: bool = False,
+         progress=None) -> list[dict]:
     """Make sure every required repo is in the cache at its pinned commit. With update=True, move
-    pins to the newest settled commit first. Returns the changes [{repo, old, new, date}]."""
+    pins to the newest settled commit first. `progress(repo)`, a context, tells how far each download is.
+    Returns the changes [{repo, old, new, date}]."""
     from huggingface_hub import snapshot_download
     from huggingface_hub.utils import disable_progress_bars
     disable_progress_bars()  # one line per model instead (works even if huggingface_hub was imported first)
@@ -96,7 +102,8 @@ def sync(cfg: Config, update: bool = False, cooldown_days: float = 7, quiet: boo
     fresh_lock = not LOCK_PATH.exists()  # a machine with no lock resolves its pins from scratch
     locked = load(LOCK_PATH)
     changes = []
-    for repo in required_repos(cfg):
+    repos = required_repos(cfg)
+    for number, repo in enumerate(repos, 1):
         entry = locked.get(repo)
         if entry is None and not update and not fresh_lock and (cached := _cached_revision(repo)):
             # A model added to an existing lock and already in the cache: pin what is here (what
@@ -108,15 +115,18 @@ def sync(cfg: Config, update: bool = False, cooldown_days: float = 7, quiet: boo
             if entry is None or entry["revision"] != sha:
                 changes.append({"repo": repo, "old": entry["revision"] if entry else None, "new": sha, "date": date})
                 entry = {"revision": sha, "date": date}
-        if not quiet:
+        if progress:  # whole lines: the app shows no half line
+            print(f"Model {number} of {len(repos)}: {repo}", flush=True)
+        elif not quiet:
             print(f"  {repo} @ {entry['revision'][:10]} ({entry['date']}) ...", end=" ", flush=True)
-        path = Path(snapshot_download(repo, revision=entry["revision"], allow_patterns=files(repo)))
+        with progress(repo) if progress else contextlib.nullcontext():
+            path = Path(snapshot_download(repo, revision=entry["revision"], allow_patterns=files(repo)))
         record_download(repo)
         _point_main_at(repo, entry["revision"])
         locked[repo] = entry
         if not quiet:
             size = sum(f.stat().st_size for f in path.rglob("*") if f.is_file())
-            print(f"ok ({size / 1e9:.1f} GB)", flush=True)
+            print(f"{'  ' if progress else ''}ok ({size / 1e9:.1f} GB)", flush=True)
     # Drop repos no longer configured.
     for repo in [r for r in locked if r not in required_repos(cfg)]:
         changes.append({"repo": repo, "old": locked.pop(repo)["revision"], "new": None, "date": None})
@@ -164,10 +174,17 @@ def cached_repos() -> dict[str, int]:
         return {}
 
 
-def delete_cached(repo: str) -> int:
-    """Delete every cached revision of a repo; returns bytes freed."""
+def _only(repo: str):
+    """The cache as if it held just this repo. A version is deleted by its commit, and a copy of a repo
+    can have the same commits: without this, another program's copy could be the one that goes."""
     from huggingface_hub import scan_cache_dir
     cache = scan_cache_dir()
+    return dataclasses.replace(cache, repos=frozenset(r for r in cache.repos if r.repo_id == repo))
+
+
+def delete_cached(repo: str) -> int:
+    """Delete every cached revision of a repo; returns bytes freed."""
+    cache = _only(repo)
     hashes = [rev.commit_hash for r in cache.repos if r.repo_id == repo for rev in r.revisions]
     if not hashes:
         return 0
@@ -175,3 +192,45 @@ def delete_cached(repo: str) -> int:
     strategy.execute()
     forget_download(repo)
     return strategy.expected_freed_size
+
+
+def _folder(repo: str) -> Path:
+    from huggingface_hub import constants
+    return Path(constants.HF_HUB_CACHE) / f"models--{repo.replace('/', '--')}"
+
+
+def has_version(repo: str, revision: str) -> bool:
+    return (_folder(repo) / "snapshots" / revision).is_dir()
+
+
+def delete_versions(old: dict[str, str]) -> dict[str, int]:
+    """Delete one version (repo -> commit) of models this project downloaded, never the only one;
+    returns the bytes freed. Files another version uses stay."""
+    freed = {}
+    for repo, revision in old.items():
+        if repo not in downloaded() or not has_version(repo, revision):
+            continue
+        cache = _only(repo)
+        here = {rev.commit_hash for r in cache.repos if r.repo_id == repo for rev in r.revisions}
+        if revision in here and len(here) > 1:
+            strategy = cache.delete_revisions(revision)
+            strategy.execute()
+            freed[repo] = strategy.expected_freed_size
+    return freed
+
+
+def main() -> int:
+    """Move the pins and print the changes as JSON: the step of an update that downloads models."""
+    import argparse
+
+    from .config import load_config
+    ap = argparse.ArgumentParser(prog="modellock", description=main.__doc__)
+    ap.add_argument("--config")
+    ap.add_argument("--cooldown-days", type=float, default=7)
+    args = ap.parse_args()
+    print(json.dumps(sync(load_config(args.config), update=True, cooldown_days=args.cooldown_days, quiet=True)))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

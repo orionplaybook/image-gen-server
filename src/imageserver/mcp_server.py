@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import shlex
 from contextvars import ContextVar
 from typing import Annotated, Any
@@ -46,7 +47,8 @@ Write the prompt as a full description: subject, setting, light, style. Put word
 in the picture in double quotes. For an edit, say what changes and what stays the same."""
 
 PROMPT_DESC = "What the image shows, in full sentences; any language, English works best."
-SIZE_DESC = (f"{', '.join(SHAPES)}, or WIDTHxHEIGHT in pixels (256 to 2048 per side). Larger is slower.")
+SIZE_DESC = (f"{', '.join(SHAPES)}, an aspect ratio such as 16:9 or 9:16, or WIDTHxHEIGHT in pixels "
+             "(256 to 2048 per side). Larger is slower.")
 SEED_DESC = "The same seed and prompt give the same image. Omit for a new one each time."
 MODEL_DESC = "One of the models named in this tool's description. Omit for the default."
 # Clients often give up on a call after 120 s: the "running" answer has to be there before that.
@@ -198,7 +200,7 @@ edit_image or upscale_image. The link needs no token and expires; the copy is de
 The image models this server has, which is the default, which can edit, and where images are saved.""")
     async def list_models() -> dict[str, Any]:
         f = cfg.images.folders_for(consumer_var.get())
-        return {"models": [{"name": m.name, "default": m.name == cfg.images.default, "edits": m.spec.edits,
+        return {"models": [{"name": m.name, "full_name": full_name(m.notes), "repo": m.repo, "default": m.name == cfg.images.default, "edits": m.spec.edits,
                             "upscales": m.spec.upscales,
                             "loaded": m.name in jobs.runtime.loaded(), "notes": m.notes} for m in cfg.models.values()],
                 "sizes": {k: f"{w}x{h}" for k, (w, h) in SHAPES.items()},
@@ -206,6 +208,12 @@ The image models this server has, which is the default, which can edit, and wher
                 "readable_folders": [f.client_dir or str(f.output_dir), *map(str, f.image_dirs), *sorted(f.path_map)]}
 
     return mcp
+
+
+def full_name(notes: str) -> str | None:
+    """The model's own name, which its notes end with, as in "... (Z-Image Turbo, Apache-2.0)"."""
+    m = re.search(r"\(([^(),]+)(?:,[^()]*)?\)\s*$", notes)
+    return m.group(1).strip() if m else None
 
 
 def http_app(mcp: MCPServer):

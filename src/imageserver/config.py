@@ -92,6 +92,7 @@ class Config:
     aliases: dict[str, str]
     source: list[Path]
     unknown: list[str] = field(default_factory=list)   # settings nothing reads: probably typos
+    off: dict[str, tuple[str, str]] = field(default_factory=dict)  # models with enabled = false: (table, repo)
 
     def resolve(self, name: str | None) -> ModelConfig | None:
         name = name or self.images.default
@@ -170,8 +171,8 @@ def _merge(base: dict, over: dict) -> dict:
     return out
 
 
-def _read(path: Path, sources: list[Path]) -> dict:
-    data = tomllib.loads(path.read_text())
+def _read(path: Path, sources: list[Path], text: str | None = None) -> dict:
+    data = tomllib.loads(path.read_text() if text is None else text)
     sources.append(path)
     if include := data.pop("include", None):
         extra = Path(include).expanduser()
@@ -181,13 +182,14 @@ def _read(path: Path, sources: list[Path]) -> dict:
     return data
 
 
-def load_config(path: str | os.PathLike | None = None) -> Config:
+def load_config(path: str | os.PathLike | None = None, local_text: str | None = None) -> Config:
+    """`local_text` stands in for config.local.toml: a change can be tried before it is written."""
     base = Path(path or os.environ.get("IMAGE_SERVER_CONFIG") or PROJECT_DIR / "config.toml")
     sources: list[Path] = []
     data = _read(base, sources)
     local = base.with_name("config.local.toml")
-    if local.exists():
-        data = _merge(data, _read(local, sources))
+    if local_text is not None or local.exists():
+        data = _merge(data, _read(local, sources, local_text))
 
     unknown = [f"[{k}]" for k in data if k not in ("server", "images", "models", "aliases")]
     s = data.get("server", {})
@@ -211,9 +213,11 @@ def load_config(path: str | os.PathLike | None = None) -> Config:
     unknown += [f"[images.consumers.{n!r}] {k}" for n, c in consumers.items() for k in c
                 if k not in Folders.__dataclass_fields__]
 
-    models = {}
+    models, off = {}, {}
     for name, m in data.get("models", {}).items():
         if m.get("enabled", True) is False:
+            if m.get("repo"):
+                off[name] = (f"models.{name}", m["repo"])
             continue
         if m.get("family") not in FAMILIES:
             raise ValueError(f"[models.{name}] family must be one of {', '.join(FAMILIES)}")
@@ -231,4 +235,4 @@ def load_config(path: str | os.PathLike | None = None) -> Config:
         raise ValueError(f"[images] default {images.default!r} only enlarges images")
     if images.edit_default and not (images.edit_default in models and models[images.edit_default].spec.edits):
         raise ValueError(f"[images] edit_default {images.edit_default!r} is not a configured model that can edit")
-    return Config(server, images, models, aliases, sources, unknown)
+    return Config(server, images, models, aliases, sources, unknown, off)

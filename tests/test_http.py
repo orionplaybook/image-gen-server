@@ -199,3 +199,16 @@ def test_prompts_stay_out_of_the_log(client, caplog):
     create(client, "extremely private subject")
     create(client, "refuse private subject")
     assert "private" not in "".join(r.getMessage() for r in caplog.records if r.name == "imageserver")
+
+
+def test_unload_one_model_by_name(client):
+    create(client)
+    assert client.post("/v1/unload?model=zed").json() == {"unloaded": False}
+    assert client.get("/health").json()["models"] == ["klein"]
+    runtime = client.app.state.runtime
+    runtime._count += 1
+    r = client.post("/v1/unload?model=klein")
+    assert r.status_code == 409 and "being made" in r.json()["error"]["message"]
+    runtime._count -= 1
+    assert client.post("/v1/unload?model=klein").json() == {"unloaded": True}
+    assert client.get("/health").json()["models"] == []

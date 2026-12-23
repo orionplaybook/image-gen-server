@@ -16,7 +16,15 @@ def test_parse_size():
     assert size("1000x1000") == (992, 992) or size("1000x1000") == (1008, 1008)
     assert size("auto", (3000, 2000)) == (1248, 832) or size("auto", (3000, 2000))[0] > 1200
     assert size("auto", (9000, 100))[0] <= 2048
-    for bad in ("0x0", "1024", "1024x", "99999x99999", "-5x5"):
+    assert size("16:9") == size(" 32 : 18 ") == (1280, 720) and size("9:16") == (720, 1280)
+    assert size("1:1") == (1024, 1024) and size("4:3") == (1152, 864) and size("3:2") == (1248, 832)
+    assert size("4:1") == (2048, 512) and size("1:4") == (512, 2048)
+    for a in range(1, 100):
+        for b in range(1, 100):
+            if 1 / 4 <= a / b <= 4:
+                w, h = size(f"{a}:{b}")
+                assert abs(w / h / (a / b) - 1) < 0.03 and 600_000 < w * h < 1_600_000, (a, b, w, h)
+    for bad in ("0x0", "1024", "1024x", "99999x99999", "-5x5", "16:0", "0:9", "16:", "9:2", "1:5", "16:9:4", "100:90"):
         with pytest.raises(jobs.ImageError):
             size(bad)
 

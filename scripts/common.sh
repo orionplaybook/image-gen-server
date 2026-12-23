@@ -10,7 +10,7 @@ LOG_DIR="${IMAGE_SERVER_LOG_DIR:-$HOME/Library/Logs/image-server}"
 # uv and Python: the versions here, or the newer ones `imagectl update` has moved this machine to
 # (runtime.lock, machine-local). A Python pin for another minor version than pyproject.toml's is ignored.
 runtime_pin() { sed -n "s/^$1=\([0-9.]*\)\$/\1/p" "$PROJECT/runtime.lock" 2>/dev/null | head -1 || true; }
-UV_VERSION="$(printf '%s\n' 0.13.15 "$(runtime_pin uv)" | sort -V | tail -1)"
+UV_VERSION="$(printf '%s\n' 0.14.0 "$(runtime_pin uv)" | sort -V | tail -1)"
 PYTHON_MINOR="$(sed -n 's/^requires-python = "==\([0-9]*\.[0-9]*\)\.\*".*/\1/p' "$PROJECT/pyproject.toml" 2>/dev/null || true)"
 PYTHON_PIN="$(runtime_pin python)"
 if [ -n "$PYTHON_PIN" ] && [ "${PYTHON_PIN%.*}" = "$PYTHON_MINOR" ]; then export UV_PYTHON="$PYTHON_PIN"; fi

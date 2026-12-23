@@ -119,3 +119,34 @@ def client(cfg, made):
         c.as_ = lambda n: {"Authorization": f"Bearer {names[n]}"}
         c.headers.update(c.as_("tester"))
         yield c
+
+
+# --- this machine's own files -------------------------------------------------------------------
+
+@pytest.fixture(autouse=True)
+def _own_model_lock(tmp_path_factory, monkeypatch):
+    """The pins and the list of downloads are this machine's state: every test gets its own."""
+    from imageserver import modellock
+    folder = tmp_path_factory.mktemp("machine")
+    monkeypatch.setattr(modellock, "LOCK_PATH", folder / "models.lock.json")
+    monkeypatch.setattr(modellock, "REGISTRY", folder / "downloaded.json")
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _real_files_stay_as_they_are():
+    """Fails the run if a test changed a file of the installed server."""
+    root = Path(__file__).resolve().parents[1]
+    real = [root / n for n in ("models.lock.json", "runtime.lock", "uv.lock", "config.toml", "config.local.toml")]
+    read = lambda: {p.name: p.read_bytes() if p.exists() else None for p in real}  # noqa: E731
+    before = read()
+    yield
+    changed = [n for n, data in read().items() if data != before[n]]
+    assert not changed, f"a test changed real files of this server: {changed}"
+
+
+@pytest.fixture(autouse=True)
+def _tests_stay_in_their_own_process(monkeypatch):
+    """`logs` becomes its script; a test that gets there by mistake would end the whole run."""
+    def refuse(path, args):
+        raise AssertionError(f"a test tried to become {args}")
+    monkeypatch.setattr("os.execv", refuse)

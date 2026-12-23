@@ -8,8 +8,8 @@
 # uv.lock and models.lock.json are local to this machine, never committed.
 # To move a pin: edit the version in pyproject.toml, run `.tools/bin/uv lock` (or
 # `uv lock --upgrade-package mflux`), review the uv.lock change, run tests, then this script.
-# Roll back: copy the files back from your own copy, or from the last `imagectl update` backup
-# (~/Library/Logs/image-server/update-backup/), and run this script again.
+# Roll back: copy the files back from your own copy and run this script again. After a
+# `imagectl update`, use `imagectl update --back`.
 set -euo pipefail
 source "$(dirname "$0")/common.sh"
 UV="$(uv_bin)"
@@ -27,5 +27,5 @@ sync_env
 "$PROJECT/.venv/bin/image-server" --check-config
 say "Models:"
 "$PROJECT/.venv/bin/image-server" --prefetch
-"$(dirname "$0")/image-server.sh" restart
-"$(dirname "$0")/health-check.sh"
+"$PROJECT/scripts/image-server.sh" restart
+"$PROJECT/scripts/health-check.sh"

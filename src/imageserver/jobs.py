@@ -89,8 +89,17 @@ class Job:
     task: asyncio.Task | None = None
 
 
+def ratio_size(a: int, b: int) -> tuple[float, float]:
+    """About one megapixel in the proportions a:b: exactly those when a size near that has them."""
+    a, b = a // (g := math.gcd(a, b)), b // g
+    k = max(1, round((SOURCE_PIXELS / (256 * a * b)) ** 0.5))   # sides are multiples of 16
+    if 0.6 < 256 * a * b * k * k / SOURCE_PIXELS < 1.5 and 16 * max(a, b) * k <= MAX_SIDE:
+        return 16 * a * k, 16 * b * k
+    return (SOURCE_PIXELS * a / b) ** 0.5, (SOURCE_PIXELS * b / a) ** 0.5
+
+
 def parse_size(size: str | None, max_pixels: int, like: tuple[int, int] | None = None) -> tuple[int, int]:
-    """Width and height from "1024x1024", a shape name, or nothing (the proportions of `like`)."""
+    """Width and height from "1024x1024", "16:9", a shape name, or nothing (the proportions of `like`)."""
     size = (size or "auto").strip().lower()
     if size == "auto":
         if like is None:
@@ -101,8 +110,12 @@ def parse_size(size: str | None, max_pixels: int, like: tuple[int, int] | None =
         w, h = SHAPES[size]
     elif m := re.fullmatch(r"(\d{2,5})\s*[x×]\s*(\d{2,5})", size):
         w, h = int(m[1]), int(m[2])
+    elif m := re.fullmatch(r"([1-9]\d?)\s*:\s*([1-9]\d?)", size):
+        w, h = ratio_size(int(m[1]), int(m[2]))
+        if not 1 / 4 <= w / h <= 4:
+            raise ImageError("bad_size", "an aspect ratio must be between 1:4 and 4:1")
     else:
-        raise ImageError("bad_size", f"size must be WIDTHxHEIGHT, auto or one of {', '.join(SHAPES)}")
+        raise ImageError("bad_size", f"size must be WIDTHxHEIGHT, an aspect ratio such as 16:9, auto or one of {', '.join(SHAPES)}")
     w, h = round(w / 16) * 16, round(h / 16) * 16
     if not (MIN_SIDE <= min(w, h) and max(w, h) <= MAX_SIDE) or w * h > max_pixels:
         raise ImageError("bad_size", f"each side must be {MIN_SIDE} to {MAX_SIDE} pixels and the whole image at "

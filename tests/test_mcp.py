@@ -1,9 +1,12 @@
 import base64
 import io
 import json
+from pathlib import Path
 
 import pytest
 from PIL import Image
+
+from imageserver.jobs import parse_size
 
 from test_http import png
 
@@ -27,6 +30,15 @@ def test_tools(client):
     tools = {t["name"]: t for t in r.json()["result"]["tools"]}
     assert set(tools) == {"create_image", "edit_image", "upscale_image", "get_image", "prepare_upload", "list_models"}
     assert "outputSchema" not in tools["create_image"]
+    # The app's field texts in orion-tool.json (mcp.help) are about fields that exist.
+    app = json.loads((Path(__file__).parents[1] / "orion-tool.json").read_text())["mcp"]
+    texts = app["help"]
+    fields = {f"{n}.{f}" for t, schema in ((n, t["inputSchema"]) for n, t in tools.items()) for n in (t, "*") for f in schema.get("properties", {})}
+    assert set(texts) <= fields and set(app["choices"]) <= fields
+    # Every size in the app's menus is one the server takes, and the menus hold the default.
+    for field, sizes in app["choices"].items():
+        assert tools[field.split(".")[0]]["inputSchema"]["properties"]["size"]["default"] in sizes
+        assert all(parse_size(s, 2_360_000) for s in sizes)
 
 
 def test_create_with_preview(call):
@@ -35,6 +47,7 @@ def test_create_with_preview(call):
     preview = Image.open(io.BytesIO(base64.b64decode(images[0]["data"])))
     assert images[0]["mimeType"] == "image/jpeg" and max(preview.size) == 768
     assert Image.open(out["images"][0]["file"]).size == (1280, 832)
+    assert call("create_image", prompt="a fox", size="9:16")[0]["size"] == "720x1280"
     assert call("create_image", prompt="a fox", preview=False)[1] == []
 
 
@@ -101,6 +114,14 @@ def test_edit_picks_a_model_that_can(call, cfg, made):
 def test_list_models(call):
     out, _ = call("list_models", "boxed")
     assert out["saved_in"] == "/data/Images" and out["models"][0]["edits"]
+    assert out["models"][0]["repo"] and "full_name" in out["models"][0]
+
+
+def test_full_name_is_read_from_the_notes():
+    from imageserver.mcp_server import full_name
+    assert full_name("Best photographs. (Z-Image Turbo, Apache-2.0)") == "Z-Image Turbo"
+    assert full_name("Careful (and slow) edits. (FLUX 3 klein)") == "FLUX 3 klein"
+    assert full_name("Cannot edit.") is None and full_name("") is None
 
 
 def test_links_use_the_address_the_client_used(client):
