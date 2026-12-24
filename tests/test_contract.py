@@ -97,6 +97,7 @@ def test_status_when_running(run, running):
     assert obj["running"] is True and obj["memory_gb"] == 0 and obj["message"] == "Running, no model in memory."
     assert [x["name"] for x in obj["runs_on"]] == ["Python", "mflux", "MLX"] and all(x["version"] for x in obj["runs_on"])
     assert obj["version"] == __version__ and obj["details"]["queued"] == 0
+    assert obj["details"]["running_version"] == __version__
 
 
 def test_config_has_addresses_and_no_secret(run, tmp_path):

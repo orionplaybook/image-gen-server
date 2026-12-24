@@ -49,7 +49,14 @@ UPDATE_PLIST = Path.home() / "Library" / "LaunchAgents" / f"{UPDATE_LABEL}.plist
 
 
 class StepFailed(Exception):
-    pass
+    def reason(self) -> str:
+        """In one line, why: the command alone ("uv lock ... failed:") does not say it."""
+        first, *rest = [line.strip() for line in str(self).splitlines() if line.strip()] or [type(self).__name__]
+        if not first.endswith("failed:") or not rest:
+            return first
+        why = next((line for line in rest if line.startswith("error:")), rest[-1]).removeprefix("error:").strip()
+        cause = next((line for line in rest if line.startswith("cause:")), "").removeprefix("cause:").strip()
+        return (f"{why} {cause}" if cause else why)[:400]
 
 
 class Updater:

@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from .engines import FAMILIES, Family
+from .hosts import check_names
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
 
@@ -26,6 +27,7 @@ class ServerConfig:
     tls_cert: str = ""                 # PEM certificate and key: serve HTTPS (required off loopback)
     tls_key: str = ""
     allow_plain_http_remote: bool = False  # explicit opt-in to plain HTTP on a non-loopback address
+    allowed_hosts: list[str] = field(default_factory=list)  # more names a request may use (see hosts.py)
 
 UPSCALE_BASE_MP = 4.2      # 2048x2048
 UPSCALE_GB_PER_MP = 0.6    # measured 0.55, from 1 to 9.4 megapixels
@@ -200,6 +202,7 @@ def load_config(path: str | os.PathLike | None = None, local_text: str | None = 
     for attr in ("tls_cert", "tls_key"):
         if getattr(server, attr):
             setattr(server, attr, str(Path(getattr(server, attr)).expanduser()))
+    server.allowed_hosts = check_names(server.allowed_hosts)
 
     raw = data.get("images", {})
     plain = set(ImagesConfig.__dataclass_fields__) - {"folders", "consumers"}

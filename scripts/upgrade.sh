@@ -3,7 +3,7 @@
 #
 #   scripts/upgrade.sh --check            list pinned packages that have newer releases (changes nothing)
 #   scripts/upgrade.sh                    apply the current uv.lock (after `git pull` or an edited pin),
-#                                         fetch any new models, restart, check health
+#                                         fetch any new models, restart (when it runs), check health
 #
 # uv.lock and models.lock.json are local to this machine, never committed.
 # To move a pin: edit the version in pyproject.toml, run `.tools/bin/uv lock` (or
@@ -21,11 +21,16 @@ if [ "${1:-}" = "--check" ]; then
   exit 0
 fi
 
+lock_project
 ensure_locks 7
 say "Applying uv.lock"
 sync_env
 "$PROJECT/.venv/bin/image-server" --check-config
 say "Models:"
 "$PROJECT/.venv/bin/image-server" --prefetch
+if [ -f "$PLIST" ] && ! launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1; then
+  say "The server was stopped, and stays stopped. To start it: ./imagectl start"
+  exit 0
+fi
 "$PROJECT/scripts/image-server.sh" restart
 "$PROJECT/scripts/health-check.sh"

@@ -20,8 +20,9 @@ from starlette.datastructures import UploadFile
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from . import __version__
-from .config import Config, ModelConfig, base_url
+from .config import Config, ModelConfig, base_url, is_loopback
 from .jobs import MAX_COUNT, ImageError, ImageJobs, Job, encode
+from .hosts import HostCheck, check_names
 from .runtime import Runtime
 from .tokens import TokenStore
 
@@ -102,6 +103,9 @@ def create_app(cfg: Config, runtime: Runtime | None = None, tokens: TokenStore |
     jobs = ImageJobs(cfg.images, runtime)
     mcp = mcp_server.build_server(cfg, jobs)
 
+    # On another address the names clients use are not known: refusing them would lock them out.
+    check_hosts = is_loopback(cfg.server.host) or bool(cfg.server.allowed_hosts)
+
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         if warning := tokens.check_permissions():
@@ -110,6 +114,9 @@ def create_app(cfg: Config, runtime: Runtime | None = None, tokens: TokenStore |
             log.warning("no tokens in %s: every request will get 401 (add one with imagectl tokens add)", tokens.path)
         await runtime.start()
         await jobs.start()
+        if not check_hosts:
+            log.warning("listening on %s: any Host and Origin is accepted; set [server] allowed_hosts to the "
+                        "names clients use to turn that check on", cfg.server.host)
         log.info("image-server %s ready on %s:%s", __version__, cfg.server.host, cfg.server.port)
         try:
             async with mcp.session_manager.run():
@@ -313,6 +320,8 @@ def create_app(cfg: Config, runtime: Runtime | None = None, tokens: TokenStore |
             "Content-Disposition": f'inline; filename="{path.stem}.{m[2]}"'})
 
     app.router.routes.extend(mcp_server.http_app(mcp).routes)
+    if check_hosts:  # added last, so it comes first
+        app.add_middleware(HostCheck, names=[*cfg.server.allowed_hosts, *check_names([cfg.server.host or "localhost"])], error=_error, log=log)
     return app
 
 

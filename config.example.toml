@@ -6,6 +6,9 @@
 # never committed. Remove the "#" in front of a setting's [section] too, and keep each section once.
 # Then:  ./imagectl restart   (after turning a model on or off:  ./imagectl upgrade)
 
+#[server]
+#allowed_hosts = ["images.example.com"]
+
 #[images]
 #output_dir = "~/Pictures/image-gen"
 #idle_unload_s = 300

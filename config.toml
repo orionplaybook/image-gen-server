@@ -8,6 +8,9 @@ host = "127.0.0.1"
 port = 8120
 tokens_file = "~/.config/image-server/tokens.json"
 log_dir = "~/Library/Logs/image-server"
+# Requests must name this server as 127.0.0.1, localhost, host.docker.internal or any name without a dot,
+# so that no web site can reach it through a browser. Names to accept as well, such as a proxy's:
+# allowed_hosts = ["images.example.com"]
 
 [images]
 default = "z-image"

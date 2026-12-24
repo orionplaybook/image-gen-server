@@ -1,6 +1,6 @@
 [project]
 name = "image-gen-server"
-version = "1.0.0"
+version = "1.0.5"
 description = "Local image generation and editing server for Apple Silicon (MLX): OpenAI-compatible API, MCP tools and a command line"
 readme = "README.md"
 requires-python = "==3.15.*"  # patch releases: `imagectl update`; a new minor version: by hand, tested
@@ -37,7 +37,8 @@ build-backend = "hatchling.build"
 packages = ["src/imageserver"]
 
 [tool.uv]
-environments = ["sys_platform == 'darwin' and platform_machine == 'arm64'"]
+# Only this Mac, and only the standard Python: MLX has no builds for PyPy, and an existing uv.lock could not be updated.
+environments = ["sys_platform == 'darwin' and platform_machine == 'arm64' and platform_python_implementation == 'CPython'"]
 python-preference = "only-managed"
 
 [tool.pytest.ini_options]

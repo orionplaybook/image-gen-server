@@ -232,6 +232,10 @@ only whether one is set.
 
 - Listens on this Mac only. Every request needs a token, except `/health` and one-time links.
 - Off loopback it refuses to start without HTTPS unless you opt in.
+- So that no web site can reach it through a browser, a request must call it `127.0.0.1`, `localhost`,
+  `host.docker.internal` or any name without a dot. Others get error 421, or 403 for a web page's
+  `Origin`. Behind a proxy that passes its own name on, set `allowed_hosts = ["images.example.com"]` under
+  `[server]`. With another `host`, this check is off until `allowed_hosts` is set.
 - A client can name only files in its own folders; links that lead elsewhere are refused. Source
   images are decoded and rewritten before the model process sees them.
 - Prompts are not logged, and not written into the images unless `save_prompt = true`. The first

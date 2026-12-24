@@ -43,6 +43,15 @@ uv_bin() {
 # Make .venv match uv.lock and the pinned Python.
 sync_env() { local uv; uv="$(uv_bin)" && (cd "$PROJECT" && "$uv" sync --frozen --all-groups --quiet); }
 
+# One update at a time: the same lock file as `imagectl update` (an flock on the open file, held
+# until this script and everything it started have ended, also when it is stopped halfway).
+lock_project() {
+  exec 9>>"$PROJECT/.update.lock"
+  # -I: an isolated interpreter (no current folder on sys.path).
+  /usr/bin/python3 -I -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)' 2>/dev/null \
+    || { echo "An update, or a change to the models, is already running." >&2; exit 1; }
+}
+
 # Make sure uv.lock exists before anything installs from it (models.lock.json is created by
 # `image-server --prefetch`). The lock files are machine-local; they used to be committed, so on an
 # installation from before that (a .venv exists), `git pull` deleted them: put back the last

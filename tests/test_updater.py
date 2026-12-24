@@ -456,3 +456,13 @@ def test_older_model_versions_go_and_shared_files_stay(monkeypatch, tmp_path):
     assert (theirs / "snapshots" / old).exists() and (only / "snapshots" / old).exists()  # not downloaded by us
     monkeypatch.setattr(modellock, "downloaded", lambda: {"org/only"})
     assert modellock.delete_versions({"org/only": old}) == {} and (only / "snapshots" / old).exists()  # never the last one
+
+
+def test_a_failed_step_says_why_in_one_line():
+    failed = updater.StepFailed
+    assert failed("uv lock --quiet failed:\nerror: No solution found\n  cause: Because mlx has no wheels\n\nhint: x").reason() \
+        == "No solution found Because mlx has no wheels"
+    assert failed("uv lock failed:\nno network").reason() == "no network"
+    assert failed("uv lock failed:\n").reason() == "uv lock failed:"
+    assert failed("does not install").reason() == "does not install"
+    assert failed("").reason() == "StepFailed"
