@@ -43,6 +43,7 @@ notes = "Best photographs, and short words in a picture. About 30 s. Cannot edit
 [models.z-image-small]
 enabled = false
 repo = "mflux-community/z-image-turbo-mflux-q6"
+disk_gb = 8.5                # the download, shown before it is added
 family = "z-image-turbo"
 memory_gb = 8.5
 notes = "Like z-image with less memory, for when z-image does not fit. Photographs as good, words worse. About 30 s. Cannot edit. (Z-Image Turbo, Apache-2.0)"
@@ -65,6 +66,7 @@ notes = "For infographics, diagrams, posters: spells longer text right. About 50
 [models.upscaler]
 enabled = false
 repo = "numz/SeedVR2_comfyUI"
+disk_gb = 7.3
 family = "seedvr2-3b"
 memory_gb = 9
 notes = "Enlarges an image and sharpens it, without changing what it shows. Not for drawing or editing. (SeedVR2 3B, Apache-2.0)"

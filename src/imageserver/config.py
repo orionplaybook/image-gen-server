@@ -95,6 +95,7 @@ class Config:
     source: list[Path]
     unknown: list[str] = field(default_factory=list)   # settings nothing reads: probably typos
     off: dict[str, tuple[str, str]] = field(default_factory=dict)  # models with enabled = false: (table, repo)
+    off_about: dict[str, dict] = field(default_factory=dict)  # what their tables say of them
 
     def resolve(self, name: str | None) -> ModelConfig | None:
         name = name or self.images.default
@@ -216,11 +217,12 @@ def load_config(path: str | os.PathLike | None = None, local_text: str | None = 
     unknown += [f"[images.consumers.{n!r}] {k}" for n, c in consumers.items() for k in c
                 if k not in Folders.__dataclass_fields__]
 
-    models, off = {}, {}
+    models, off, off_about = {}, {}, {}
     for name, m in data.get("models", {}).items():
         if m.get("enabled", True) is False:
             if m.get("repo"):
                 off[name] = (f"models.{name}", m["repo"])
+                off_about[name] = m
             continue
         if m.get("family") not in FAMILIES:
             raise ValueError(f"[models.{name}] family must be one of {', '.join(FAMILIES)}")
@@ -238,4 +240,4 @@ def load_config(path: str | os.PathLike | None = None, local_text: str | None = 
         raise ValueError(f"[images] default {images.default!r} only enlarges images")
     if images.edit_default and not (images.edit_default in models and models[images.edit_default].spec.edits):
         raise ValueError(f"[images] edit_default {images.edit_default!r} is not a configured model that can edit")
-    return Config(server, images, models, aliases, sources, unknown, off)
+    return Config(server, images, models, aliases, sources, unknown, off, off_about)

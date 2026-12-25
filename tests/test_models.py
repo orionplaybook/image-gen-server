@@ -162,7 +162,10 @@ def test_a_model_that_came_with_the_tool_is_turned_off_and_on(models):
     code, out, _ = models.run("remove", "zed", "--yes")
     assert code == 0 and "add it back with: imagectl models add zed" in out and models.deleted == ["fake/zed"]
     assert models.local.read_text() == "[models.zed]\nenabled = false\n" and "zed" not in models.config().models
+    offered, = models.run("list", "--json")[1]["available"]
+    assert (offered["name"], offered["repo"], offered["kind"]) == ("zed", "fake/zed", "image")
     code, obj, _ = models.run("add", "any-name", "fake/zed", "--json")
+    assert models.run("list", "--json")[1]["available"] == []
     assert code == 0 and obj["name"] == "zed" and models.config().models["zed"].memory_gb == 12
 
 
@@ -283,3 +286,12 @@ def test_a_model_in_memory_leaves_it_before_it_is_removed(models):
     models.queued = 0
     code, out, _ = models.run("remove", "zed", "--yes")
     assert code == 0 and "zed left memory" in out and "/v1/unload?model=zed" in models.asked and models.deleted == ["fake/zed"]
+
+
+def test_what_comes_with_the_server_but_is_off_is_offered_with_its_size(tmp_path):
+    """The real config.toml, without this Mac's own settings."""
+    base = tmp_path / "config.toml"
+    base.write_text((cli.PROJECT_DIR / "config.toml").read_text())
+    offered = {m["name"]: m for m in cli._models_json(load_config(base), {}, [])["available"]}
+    assert set(offered) == {"z-image-small", "upscaler"} and all(m["size_gb"] > 5 for m in offered.values())
+    assert offered["upscaler"]["kind"] == "upscale" and offered["upscaler"]["licence"] == "Apache-2.0"

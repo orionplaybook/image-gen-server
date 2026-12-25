@@ -13,7 +13,7 @@ from imageserver import __version__, cli, modellock
 
 ROOT = Path(__file__).resolve().parents[1]
 MODEL_KEYS = {"name", "kind", "repo", "revision", "default", "loaded", "size_gb", "memory_gb", "aliases",
-              "description", "licence", "removable", "renamable", "can_default", "used_by", "default_for", "details"}
+              "description", "licence", "removable", "renamable", "can_default", "used_by", "default_for", "default_titles", "details"}
 STATUS_KEYS = {"installed", "running", "url", "service", "version", "memory_gb", "loaded_models", "message", "details",
                "processes", "runs_on"}
 
@@ -151,6 +151,7 @@ def test_models(run, stopped):
     assert (klein["kind"], zed["kind"], big["kind"]) == ("image", "image", "upscale")
     assert (klein["used_by"], zed["used_by"], big["used_by"]) == (["create_image", "edit_image"], ["create_image"], [])
     assert (klein["default_for"], zed["default_for"], big["default_for"]) == (["create_image", "edit_image"], [], [])
+    assert (klein["default_titles"], zed["default_titles"], big["default_titles"]) == (["new images", "edits"], [], ["enlarging"])
     assert klein["default"] is True and zed["default"] is False and klein["aliases"] == ["gpt-image-1"]
     assert klein["revision"] == "abc123" and klein["size_gb"] == 8.6 and klein["memory_gb"] == 10
     assert zed["revision"] is None and zed["size_gb"] is None and klein["details"]["edits"] is True

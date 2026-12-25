@@ -1,6 +1,6 @@
 [project]
 name = "image-gen-server"
-version = "1.0.6"
+version = "1.0.8"
 description = "Local image generation and editing server for Apple Silicon (MLX): OpenAI-compatible API, MCP tools and a command line"
 readme = "README.md"
 requires-python = "==3.15.*"  # patch releases: `imagectl update`; a new minor version: by hand, tested

@@ -413,6 +413,7 @@ def _models_json(cfg, sizes: dict[str, int], loaded: list[str]) -> dict:
     pins = modellock.load()
     edits = cfg.resolve_for_edit(None)
     local = modelset.read(cfg.source[0].with_name("config.local.toml"))
+    from .engines import FAMILIES
     return {"models": [{
         "name": m.name, "kind": "upscale" if m.spec.upscales else "image",
         "repo": m.repo, "revision": pins.get(m.repo, {}).get("revision"),
@@ -427,9 +428,14 @@ def _models_json(cfg, sizes: dict[str, int], loaded: list[str]) -> dict:
         "used_by": ["create_image"] * m.spec.makes + ["edit_image"] * m.spec.edits,
         "default_for": ["create_image"] * (m.name == cfg.images.default and m.spec.makes)
                        + ["edit_image"] * (m is edits and m.spec.edits),
+        "default_titles": ["new images"] * (m.name == cfg.images.default)
+                          + ["edits"] * (m is edits and m.spec.edits) + ["enlarging"] * (m is cfg.upscaler()),
         "details": {"family": m.family, "edits": m.spec.edits, "makes": m.spec.makes, "steps": m.steps,
                     "only_by_name": m.only_by_name, "pinned": pins.get(m.repo, {}).get("date")},
     } for m in cfg.models.values()],
+        "available": [{"name": n, "repo": repo, "size_gb": about.get("disk_gb"), "licence": _licence(about.get("notes", "")),
+                       "kind": "upscale" if FAMILIES[about["family"]].upscales else "image", "note": about.get("notes") or None}
+                      for n, (_, repo) in cfg.off.items() if (about := cfg.off_about[n]).get("family") in FAMILIES],
         "unused": [{"repo": r, "size_gb": round(sizes[r] / 1e9, 2)} for r in _unused(cfg, sizes)]}
 
 

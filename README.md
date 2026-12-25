@@ -52,7 +52,8 @@ auto = "klein"
 ```
 
 Keep one model that edits, or editing is not available. `enabled = true` under
-`[models.z-image-small]` or `[models.upscaler]` adds those.
+`[models.z-image-small]` or `[models.upscaler]` adds those, as does `./imagectl models add upscaler`, or Add in the
+Models tab of the Orion Playbook Toolkit. Restart the server afterwards.
 
 **FLUX 3 klein** is left out because of its
 [licence](https://huggingface.co/black-forest-labs/flux-3-image-klein/blob/main/LICENSE.md): commercial

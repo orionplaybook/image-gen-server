@@ -28,3 +28,11 @@ def test_uninstall_removes_the_weekly_update_of_this_copy(tmp_path, ours):
     assert r.returncode == 0, r.stderr
     assert not service.exists() and update.exists() is not ours
     assert ("local.image-server.update" in (tmp_path / "calls").read_text()) is ours
+    assert "Images: stopped, and removed from the background services." in r.stdout
+    assert ("Images: removed its weekly update." in r.stdout) is ours and "Images: kept its settings, tokens" in r.stdout
+
+
+def test_an_unknown_option_changes_nothing(tmp_path):
+    env = {"HOME": str(tmp_path), "PATH": "/usr/bin:/bin", "IMAGE_SERVER_LABEL": "local.test-server"}
+    r = subprocess.run(["/bin/bash", str(SCRIPTS / "uninstall.sh"), "--purg"], env=env, capture_output=True, text=True, timeout=60)
+    assert r.returncode != 0 and "unknown option: --purg" in r.stderr and not r.stdout
