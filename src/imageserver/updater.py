@@ -54,6 +54,10 @@ class StepFailed(Exception):
         first, *rest = [line.strip() for line in str(self).splitlines() if line.strip()] or [type(self).__name__]
         if not first.endswith("failed:") or not rest:
             return first
+        if test := next((line for line in rest if line.startswith(("FAILED ", "ERROR "))), None):  # pytest's summary
+            return f"the test {test.split(' ', 1)[1].split(' - ')[0]} failed"[:400]
+        if check := next((line for line in rest if line.startswith("FAIL ")), None):  # the self-test's own lines
+            return f"self-test: {check.removeprefix('FAIL ').strip()}"[:400]
         why = next((line for line in rest if line.startswith("error:")), rest[-1]).removeprefix("error:").strip()
         cause = next((line for line in rest if line.startswith("cause:")), "").removeprefix("cause:").strip()
         return (f"{why} {cause}" if cause else why)[:400]
@@ -115,17 +119,6 @@ class Updater:
         days = max(0, int(-(-self.cooldown_days // 1)))  # whole days, rounded up
         for line in self.script(f"ensure_locks {days}").splitlines():
             self.say(line)
-
-    def packages(self) -> dict[str, str]:
-        lock = (PROJECT_DIR / "uv.lock").read_text()
-        out, name = {}, None
-        for line in lock.splitlines():
-            if line.startswith("name = "):
-                name = line.split('"')[1]
-            elif line.startswith("version = ") and name:
-                out[name] = line.split('"')[1]
-                name = None
-        return out
 
     def plan_runtime(self) -> tuple[list[dict], list[dict]]:
         """uv, and the patch release of Python: (settled changes, too-young ones), never backwards."""
@@ -245,7 +238,7 @@ class Updater:
                 self.say("went back")
             except Exception as e:  # noqa: BLE001
                 status["result"], status["error"] = "rolled-back", str(e)[-2000:] or type(e).__name__
-                self.say(f"FAILED: {status['error'].splitlines()[0]}; returning to the version of before")
+                self.say(f"FAILED: {StepFailed(status['error']).reason()}; returning to the version of before")
                 try:
                     previous.swap(PROJECT_DIR, modellock.has_version)
                     modellock.pin_main_refs()
@@ -266,38 +259,73 @@ class Updater:
                 except (StepFailed, subprocess.TimeoutExpired) as e:
                     self.say(f"could not remove Python {version}: {str(e).splitlines()[-1]}")
 
-    def plan_packages(self, workdir: Path) -> tuple[list[dict], list[dict]]:
-        """Resolve the newest versions in a scratch copy of the project, then split the changes
-        into settled ones (released at least cooldown_days ago) and too-young ones. Never plans a
-        downgrade: a package whose newest version is too young simply stays where it is."""
+    def _resolved(self, workdir: Path, *args: str) -> dict[str, str]:
+        """The newest versions that fit together, worked out in a scratch copy of the project."""
         with tempfile.TemporaryDirectory() as tmp:
             for f in ("pyproject.toml", "uv.lock"):
                 shutil.copy2(workdir / f, Path(tmp) / f)
             (Path(tmp) / "README.md").write_text("x")
-            self.run(self.uv(), "lock", "--upgrade", "--quiet", cwd=tmp)
-            latest = _packages_in(Path(tmp) / "uv.lock")
-        settled, young = [], []
-        for change in _diff(_packages_in(workdir / "uv.lock"), latest):
-            if change["new"] is None:
-                settled.append(change)  # no longer needed
-                continue
+            self.run(self.uv(), "lock", "--upgrade", *args, "--quiet", cwd=tmp)
+            return _packages_in(Path(tmp) / "uv.lock")
+
+    def cutoff_arg(self) -> str:
+        return self.cutoff_dt().strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def plan_packages(self, workdir: Path) -> tuple[list[dict], list[dict]]:
+        """Each package's newest release that is at least cooldown_days old, not only its newest one: a
+        package released every few days would never move. Then the newer ones that still wait.
+        Never plans a downgrade."""
+        def dated(change: dict) -> dt.datetime | None:
             released = _pypi_release_date(change["name"], change["new"])
             change["released"] = released.strftime("%Y-%m-%d") if released else "unknown"
-            # An unknown release date (PyPI unreachable, or not a PyPI package) never counts as
-            # settled: the cooling-off period is a safety control, so in doubt the package waits.
-            if released is not None and released <= self.cutoff_dt():
-                settled.append(change)
-            else:
+            return released
+        now = _packages_in(workdir / "uv.lock")
+        settled, young, after = [], [], dict(now)
+        for change in _diff(now, self._resolved(workdir, "--exclude-newer", self.cutoff_arg())):
+            name, old, new = change["name"], change["old"], change["new"]
+            if new is None:
+                settled.append(change)  # no longer needed
+                after.pop(name)
+            elif old is None or _version_key(new) > _version_key(old):
+                # An unknown release date (PyPI unreachable, or not a PyPI package) never counts as
+                # settled: the cooling-off period is a safety control, so in doubt the package waits.
+                released = dated(change)
+                if released is not None and released <= self.cutoff_dt():
+                    settled.append(change)
+                    after[name] = new
+                else:
+                    young.append(change)
+        try:  # only to say what waits
+            latest = self._resolved(workdir)
+        except (StepFailed, subprocess.SubprocessError, OSError):
+            self.say("could not list the newer releases that still wait")
+            latest = {}
+        waits = {c["name"] for c in young}
+        for change in _diff(after, latest):
+            old, new = change["old"], change["new"]
+            if old and new and change["name"] not in waits and _version_key(new) > _version_key(old):
+                dated(change)
                 young.append(change)
         return settled, young
 
     def lock_settled(self, workdir: Path, settled: list[dict]) -> None:
-        """Re-lock allowing only the settled packages to move."""
+        """Re-lock allowing only the settled packages to move, each to its planned version."""
+        names = [f"{c['name']}=={c['new']}" for c in settled if c["new"]]
         if not settled:
             return
-        names = [c["name"] for c in settled if c["new"]]
         args = [a for n in names for a in ("--upgrade-package", n)]
-        self.run(self.uv(), "lock", *args, "--quiet", cwd=workdir)
+        lock = workdir / "uv.lock"
+        before, had = lock.read_text(), _packages_in(lock)
+        # With the cutoff, what a package newly needs is old enough too.
+        self.run(self.uv(), "lock", *args, "--exclude-newer", self.cutoff_arg(), "--quiet", cwd=workdir)
+        got = _packages_in(lock)
+        if any(n in got and _version_key(got[n]) < _version_key(v) for n, v in had.items()):
+            lock.write_text(before)  # a version already here is younger than the cutoff: it stays
+            self.run(self.uv(), "lock", *args, "--quiet", cwd=workdir)
+            # Without the cutoff, only what was planned may move: else nothing does, and all of it waits.
+            planned = {(c["name"], c["new"]) for c in settled}
+            if any(c["new"] and (c["name"], c["new"]) not in planned for c in _diff(had, _packages_in(lock))):
+                lock.write_text(before)
 
     def settle(self, workdir: Path, settled: list[dict]) -> tuple[list[dict], list[dict]]:
         """Lock the settled packages: (what really changed, what could not move). A package can be tied
@@ -432,10 +460,10 @@ class Updater:
                 if not isinstance(e, Exception):
                     return self._interrupted(status, started)
                 status.update(result="failed", runtime=[], packages=[], models=[], error=str(e)[-2000:] or type(e).__name__)
-                self.say(f"FAILED: {status['error'].splitlines()[0]}; nothing was installed")
+                self.say(f"FAILED: {StepFailed(status['error']).reason()}; nothing was installed")
                 return self._finish(status, started)
             status["error"] = str(e)[-2000:]
-            self.say(f"FAILED: {str(e).splitlines()[0] if str(e) else type(e).__name__}; rolling back")
+            self.say(f"FAILED: {StepFailed(str(e) or type(e).__name__).reason()}; rolling back")
             try:
                 self._restore_locks(backup)
                 # Name the old Python even if it was not pinned before: .venv may follow "the newest 3.14".
@@ -532,6 +560,16 @@ def _size(folder: Path) -> int:
 def _diff(before: dict[str, str], after: dict[str, str]) -> list[dict]:
     names = sorted(set(before) | set(after))
     return [{"name": n, "old": before.get(n), "new": after.get(n)} for n in names if before.get(n) != after.get(n)]
+
+
+def _version_key(v: str) -> tuple:
+    """Orders versions, also 1.0rc1 (before 1.0) and 1.0.post1 (after it)."""
+    number, rest = re.match(r"([\d.]*)(.*)", v.split("+")[0]).groups()
+    parts = [int(x) for x in number.split(".") if x]
+    while parts and parts[-1] == 0:
+        parts.pop()
+    stage = 0 if not rest else 1 if rest.lstrip(".-_").startswith("post") else -1
+    return tuple(parts), stage, [int(x) for x in re.findall(r"\d+", rest)]
 
 
 def _version(v: str) -> tuple[int, ...]:
@@ -671,5 +709,5 @@ def schedule_json(log_dir: Path) -> dict:
         out["last"] = {"finished": st["finished"], "result": st["result"],
                        "ok": st["result"] in ("updated", "up-to-date", "went-back"),
                        "changed": sum(len(st.get(k) or []) for k in ("runtime", "packages", "models")),
-                       "error": error.splitlines()[0][:300] if error else None}
+                       "error": StepFailed(error).reason()[:300] if error else None}
     return out

@@ -27,7 +27,7 @@ def setup_logging(log_dir, debug_content: bool) -> None:
     root.setLevel(logging.INFO)
     logging.getLogger("imageserver").setLevel(logging.DEBUG if debug_content else logging.INFO)
     # Libraries can log request details or model text; keep them at warnings.
-    for noisy in ("uvicorn.access", "httpx", "huggingface_hub", "transformers"):
+    for noisy in ("uvicorn.access", "httpx2", "huggingface_hub", "transformers"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
 
 

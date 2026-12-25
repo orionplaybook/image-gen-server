@@ -238,7 +238,7 @@ class Runtime:
         need = uses + self.cfg.images.min_free_gb
         if self._worker:  # what it holds while waiting is part of what it will use
             need -= (await asyncio.to_thread(memory.footprint_gb, self._worker.proc.pid))[0]
-        for attempt in range(6):  # memory of a model that just ended takes a moment to come back
+        for _ in range(6):  # memory of a model that just ended takes a moment to come back
             free = await asyncio.to_thread(memory.available_gb)
             if free >= need:
                 return

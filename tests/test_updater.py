@@ -1,5 +1,6 @@
 """Update rules, with PyPI and Hugging Face mocked: cooling-off, no downgrades, model pins."""
 
+import pytest
 import datetime as dt
 from pathlib import Path
 from types import SimpleNamespace
@@ -19,28 +20,69 @@ def test_diff_lists_changes_only():
                  {"name": "d", "old": None, "new": "1"}]
 
 
-def test_plan_holds_back_young_releases(monkeypatch, cfg, tmp_path):
-    (tmp_path / "uv.lock").write_text('name = "old-enough"\nversion = "1.0"\nname = "too-new"\nversion = "1.0"\n')
+def _lock(**versions):
+    return "".join(f'[[package]]\nname = "{n}"\nversion = "{v}"\n' for n, v in versions.items())
+
+
+@pytest.fixture
+def planner(monkeypatch, tmp_path):
+    """An updater whose `uv lock` answers with `allowed` (with a cutoff) or `latest`."""
+    from pathlib import Path
     (tmp_path / "pyproject.toml").write_text("")
     u = updater.Updater.__new__(updater.Updater)
     u.cooldown_days, u.lines, u._log = 7, [], lambda m: None
     monkeypatch.setattr(u, "uv", lambda: "uv")
+    u.calls = []
 
-    def fake_run(*cmd, cwd=None, **kw):  # "uv lock --upgrade" in the scratch copy
-        from pathlib import Path
-        Path(cwd, "uv.lock").write_text('name = "old-enough"\nversion = "2.0"\nname = "too-new"\nversion = "2.0"\n')
-        return ""
-    monkeypatch.setattr(u, "run", fake_run)
-    released = {("old-enough", "2.0"): days_ago(30), ("too-new", "2.0"): days_ago(2)}
-    monkeypatch.setattr(updater, "_pypi_release_date", lambda n, v: released[(n, v)])
-    settled, young = u.plan_packages(tmp_path)
-    assert [c["name"] for c in settled] == ["old-enough"]
-    assert [c["name"] for c in young] == ["too-new"] and young[0]["old"] == "1.0"  # stays, no downgrade
-    # PyPI unreachable: an unknown release date is never treated as settled.
-    monkeypatch.setattr(updater, "_pypi_release_date", lambda n, v: None)
-    settled, young = u.plan_packages(tmp_path)
-    assert settled == [] and {c["name"] for c in young} == {"old-enough", "too-new"}
-    assert young[0]["released"] == "unknown"
+    def go(now, allowed, latest, ages):
+        (tmp_path / "uv.lock").write_text(_lock(**now))
+
+        def fake_run(*cmd, cwd=None, **kw):
+            u.calls.append(cmd)
+            Path(cwd, "uv.lock").write_text(_lock(**(allowed if "--exclude-newer" in cmd else latest)))
+            return ""
+        monkeypatch.setattr(u, "run", fake_run)
+        monkeypatch.setattr(updater, "_pypi_release_date", lambda n, v: days_ago(ages[(n, v)]) if (n, v) in ages else None)
+        return u.plan_packages(tmp_path)
+    go.u, go.folder = u, tmp_path
+    return go
+
+
+def test_a_package_moves_to_its_newest_release_past_the_wait(planner):
+    """Not only when its very newest one is old enough: one released every few days would never move."""
+    settled, young = planner(dict(often="1.0", idle="1.0", fresh="1.0"), dict(often="1.4", idle="1.0", fresh="1.0"),
+                             dict(often="1.9", idle="1.0", fresh="2.0"), {("often", "1.4"): 8, ("often", "1.9"): 1, ("fresh", "2.0"): 2})
+    assert [(c["name"], c["old"], c["new"]) for c in settled] == [("often", "1.0", "1.4")]
+    assert sorted((c["name"], c["old"], c["new"]) for c in young) == [("fresh", "1.0", "2.0"), ("often", "1.4", "1.9")]
+
+
+def test_an_update_never_moves_back_nor_trusts_an_unknown_date(planner):
+    settled, young = planner(dict(ahead="1.10", new="1.0"), dict(ahead="1.9", new="2.0"), dict(ahead="1.10", new="2.0"), {})
+    assert settled == [] and [(c["name"], c["released"]) for c in young] == [("new", "unknown")]
+
+
+def test_a_version_younger_than_the_wait_stays_when_others_move(planner):
+    planner(dict(ahead="1.10", old="1.0"), dict(ahead="1.9", old="2.0"), dict(ahead="1.10", old="2.0"), {("old", "2.0"): 30})
+    u = planner.u
+    u.calls.clear()
+    u.lock_settled(planner.folder, [{"name": "old", "old": "1.0", "new": "2.0"}])
+    assert "ahead" in updater._packages_in(planner.folder / "uv.lock") and "old==2.0" in u.calls[0]
+    assert updater._packages_in(planner.folder / "uv.lock") == {"ahead": "1.10", "old": "2.0"}
+
+
+def test_without_the_cutoff_only_what_was_planned_may_move(planner):
+    """A new dependency whose release date is not known must not come in at its newest version."""
+    planner(dict(ahead="1.10", old="1.0"), dict(ahead="1.9", old="2.0"), dict(ahead="1.10", old="2.0", extra="9.9"), {})
+    plan = [{"name": "old", "old": "1.0", "new": "2.0", "released": "2026-01-01"}]
+    assert planner.u.settle(planner.folder, plan) == ([], plan)
+    assert updater._packages_in(planner.folder / "uv.lock") == {"ahead": "1.10", "old": "1.0"}
+
+
+def test_versions_are_ordered():
+    key = updater._version_key
+    order = ["0.9", "1.0rc1", "1.0", "1.0.post1", "1.0.1", "1.9", "1.10", "2026.9.29", "2026.12.10"]
+    assert sorted(order, key=key) == order and key("1.0") == key("1.0.0")
+
 
 
 def test_model_pin_takes_newest_settled_commit(monkeypatch):
@@ -347,6 +389,7 @@ def test_what_programs_read_about_updates(monkeypatch, tmp_path):
     assert c["changes"][0]["old"] is None and c["problems"] == [] and c["note"] is None
     plist = tmp_path / "weekly.plist"
     monkeypatch.setattr(updater, "UPDATE_PLIST", plist)
+    monkeypatch.setattr(updater, "PROJECT_DIR", tmp_path)  # not this installation, which may have a version before
     assert updater.schedule_json(tmp_path) == {"enabled": False, "weekday": None, "time": None, "last": None, "previous": None, "held": []}
     monkeypatch.setattr(updater.subprocess, "run", lambda *a, **k: None)
     updater.enable_schedule("wed", "04:05", 7, tmp_path)
@@ -463,6 +506,10 @@ def test_a_failed_step_says_why_in_one_line():
     assert failed("uv lock --quiet failed:\nerror: No solution found\n  cause: Because mlx has no wheels\n\nhint: x").reason() \
         == "No solution found Because mlx has no wheels"
     assert failed("uv lock failed:\nno network").reason() == "no network"
+    assert failed("python -m pytest failed:\nE  boom\nFAILED tests/test_a.py::test_b - Asserti...\n1 failed, 3 passed").reason() \
+        == "the test tests/test_a.py::test_b failed"
+    assert failed("python -m x selftest failed:\nok   health: ok\nFAIL speech en: HTTP 400\nself-test FAILED").reason() \
+        == "self-test: speech en: HTTP 400"
     assert failed("uv lock failed:\n").reason() == "uv lock failed:"
     assert failed("does not install").reason() == "does not install"
     assert failed("").reason() == "StepFailed"

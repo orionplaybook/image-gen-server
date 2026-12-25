@@ -1,6 +1,6 @@
 [project]
 name = "image-gen-server"
-version = "1.0.5"
+version = "1.0.6"
 description = "Local image generation and editing server for Apple Silicon (MLX): OpenAI-compatible API, MCP tools and a command line"
 readme = "README.md"
 requires-python = "==3.15.*"  # patch releases: `imagectl update`; a new minor version: by hand, tested
@@ -8,12 +8,13 @@ license = "MIT"
 # Exact versions of every package (direct and indirect) are pinned in uv.lock; these are floors
 # and major-version ceilings. Change them with `imagectl update` (tested, rolled back on failure).
 dependencies = [
-    "mflux>=0.24.0,<1",
-    "mlx>=0.32.2,<1",
+    "mflux>=0.25.0,<1",
+    "mlx>=0.32.5,<1",
+    "jinja2>=3.1.6,<4",  # the models' prompt templates; it used to come with torch, which is left out below
     "pillow>=13.0.0",
-    "fastapi>=0.162.0,<1",
-    "uvicorn[standard]>=0.54.0,<1",
-    "python-multipart>=0.0.22,<1",
+    "fastapi>=0.168.3,<1",
+    "uvicorn[standard]>=0.58.0,<1",
+    "python-multipart>=0.0.37,<1",
     "mcp>=2.3.0,<3",  # image tools for agents, at /mcp
 ]
 
@@ -24,9 +25,8 @@ imagectl = "imageserver.cli:main"
 
 [dependency-groups]
 dev = [
-    "pytest>=8.4.2",
-    "httpx>=0.28.1",
-    "openai>=3.42.1",
+    "pytest>=9.2.0",
+    "openai>=3.74.0",
 ]
 
 [build-system]
@@ -40,6 +40,22 @@ packages = ["src/imageserver"]
 # Only this Mac, and only the standard Python: MLX has no builds for PyPy, and an existing uv.lock could not be updated.
 environments = ["sys_platform == 'darwin' and platform_machine == 'arm64' and platform_python_implementation == 'CPython'"]
 python-preference = "only-managed"
+# Asked for by mflux, but never used by the models this server offers: torch (600 MB with what it brings) only reads
+# models in PyTorch's own format, the others are for features this server does not have. The marker is never true, so
+# they are left out. A new model family may need one of them back.
+override-dependencies = [
+    "torch ; sys_platform == 'never'",
+    "opencv-python ; sys_platform == 'never'",
+    "matplotlib ; sys_platform == 'never'",
+    "fonttools ; sys_platform == 'never'",
+    "hf-transfer ; sys_platform == 'never'",
+    "protobuf ; sys_platform == 'never'",
+    "kernels ; sys_platform == 'never'",
+    # mflux still asks for huggingface-hub 1, which holds transformers below 5.25, the version that fixes
+    # CVE-2026-145808. All models work with 2. Take these two out once mflux allows it.
+    "huggingface-hub>=2.8.0,<3",
+    "transformers>=5.27.1,<6",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

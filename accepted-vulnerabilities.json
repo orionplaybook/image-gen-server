@@ -1,0 +1,9 @@
+{
+  "accepted": [
+    {
+      "id": "CVE-2026-137940",
+      "reason": "Pillow: only a division or modulo with ImageMath can crash; neither this server nor the packages it installs use ImageMath, and no fixed version exists yet",
+      "date": "2026-12-25"
+    }
+  ]
+}

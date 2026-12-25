@@ -14,7 +14,6 @@ from typing import Any, Callable
 @dataclass(frozen=True)
 class Family:
     steps: int            # what the model was distilled for
-    max_steps: int
     edits: bool           # can change existing images
     max_images: int = 0   # source images per edit
     makes: bool = True    # can draw from a description
@@ -22,11 +21,11 @@ class Family:
 
 
 FAMILIES: dict[str, Family] = {
-    "flux2-klein-4b": Family(steps=4, max_steps=12, edits=True, max_images=4),
-    "z-image-turbo": Family(steps=9, max_steps=20, edits=False),
-    "ernie-image-turbo": Family(steps=8, max_steps=20, edits=False),
-    "flux3-image-klein": Family(steps=16, max_steps=32, edits=True, max_images=4),
-    "seedvr2-3b": Family(steps=1, max_steps=1, edits=False, max_images=1, makes=False, upscales=True),
+    "flux2-klein-4b": Family(steps=4, edits=True, max_images=4),
+    "z-image-turbo": Family(steps=9, edits=False),
+    "ernie-image-turbo": Family(steps=8, edits=False),
+    "flux3-image-klein": Family(steps=16, edits=True, max_images=4),
+    "seedvr2-3b": Family(steps=1, edits=False, max_images=1, makes=False, upscales=True),
 }
 
 
